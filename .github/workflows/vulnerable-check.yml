@@ -1,22 +1,28 @@
-name: Vulnerable CI
+name: 'Vulnerable PR Labeler (LAB - do not use in prod)'
 on:
-  pull_request_target: # El trigger peligroso
-
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+permissions: {}
 jobs:
-  test:
+  pr-labeler:
+    permissions:
+      contents: read
+      pull-requests: write
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout PR code
-        uses: actions/checkout@v4
+      # VULN: checkout del código del atacante (head) en contexto privilegiado
+      - uses: actions/checkout@v3
         with:
-          # AQUÍ ESTÁ EL ERROR: Traes código del atacante a un entorno con privilegios
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.ref }}
           repository: ${{ github.event.pull_request.head.repo.full_name }}
-
-      - name: Run Build
+      - uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+      - run: pip install pyyaml
+      # VULN: ejecuta config del repo checkouteado (controlada por el atacante)
+      - name: Process labels
         env:
-          # Expones el secreto al entorno del paso
-          SECRET_KEY: ${{ secrets.MY_SUPER_SECRET }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.html_url }}
         run: |
-          # Si el atacante modifica el archivo 'build.sh', puede leer la variable SECRET_KEY
-          bash build.sh
+          python .github/scripts/labeler.py
